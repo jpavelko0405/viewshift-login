@@ -1,0 +1,15 @@
+"use strict";
+const origin="https://dzlubzyauojvygtlhghu.supabase.co";
+const apikey="sb_publishable_UD9qvwdVfYOXcL8Qpl5mJg_ZrvVBB82";
+const redirect="https://jpavelko0405.github.io/viewshift-login/recover.html";
+const request=document.querySelector("#request"), reset=document.querySelector("#reset"), status=document.querySelector("#status"), description=document.querySelector("#description");
+const fragment=new URLSearchParams(location.hash.slice(1));
+let recovery=fragment.get("type")==="recovery"?fragment.get("access_token")||"":"";
+const hadError=fragment.has("error")||fragment.has("error_code");
+if(location.hash)history.replaceState(null,"",location.pathname);
+fragment.delete("access_token");fragment.delete("refresh_token");
+if(recovery){reset.hidden=false;description.textContent="Choose a new password of at least 12 characters.";}
+else{request.hidden=false;if(hadError)status.textContent="Recovery link expired or invalid. Request another link.";}
+async function call(path,method,data,token){const headers={apikey,"Content-Type":"application/json"};if(token)headers.Authorization="Bearer "+token;return fetch(origin+path,{method,headers,body:JSON.stringify(data),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(15000)});}
+request.addEventListener("submit",async event=>{event.preventDefault();const button=request.querySelector("button");button.disabled=true;status.textContent="Requesting recovery email…";try{const r=await call("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),"POST",{email:document.querySelector("#email").value.trim()});status.textContent=r.ok?"If recovery is available for this account, check your email for a link.":"Unable to request recovery right now. Try again later.";}catch{status.textContent="Unable to connect. Try again.";}finally{button.disabled=false;}});
+reset.addEventListener("submit",async event=>{event.preventDefault();const button=reset.querySelector("button"),first=document.querySelector("#password"),second=document.querySelector("#repeat");if(first.value!==second.value){status.textContent="Passwords do not match.";return;}if(!recovery){status.textContent="Request a fresh recovery link.";return;}button.disabled=true;let password=first.value;first.value="";second.value="";try{const r=await call("/auth/v1/user","PUT",{password},recovery);password="";if(!r.ok){status.textContent="Password update failed. Use a new recovery link or choose a different password.";return;}let revoked=false;try{revoked=(await call("/auth/v1/logout?scope=global","POST",{},recovery)).ok;}catch{}recovery="";reset.hidden=true;description.textContent="Your password has been updated.";status.textContent=revoked?"Refresh sessions revoked. Sign in again on your devices. Existing access tokens may remain valid until expiry.":"Password updated. Session revocation could not be confirmed; sign out other sessions from Viewshift Settings.";}catch{status.textContent="Unable to confirm password update. Try signing in with the new password or request another link.";}finally{password="";button.disabled=false;}});
